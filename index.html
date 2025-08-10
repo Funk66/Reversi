@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Reversi / Othello – 2-Player (Local)</title>
+<style>
+  :root{
+    --bg:#0e1116;
+    --panel:#161b22;
+    --board:#0b3d2e;
+    --board-alt:#0a3528;
+    --accent:#22c55e;
+    --accent-2:#10b981;
+    --text:#e6edf3;
+    --muted:#9aa7b2;
+    --black:#111317;
+    --white:#f6f7f9;
+    --shadow: 0 8px 24px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans", sans-serif;
+    color:var(--text);
+    background: radial-gradient(1200px 600px at 80% -10%, #1b2330 0%, #0e1116 55%) fixed;
+    display:flex; min-height:100dvh; align-items:center; justify-content:center; padding:24px;
+  }
+  .wrap{
+    width:min(92vw, 1000px);
+    display:grid;
+    grid-template-columns: 340px 1fr;
+    gap:20px;
+  }
+  @media (max-width: 920px){
+    .wrap{grid-template-columns: 1fr; max-width:740px}
+  }
+  .panel{
+    background:linear-gradient(180deg, var(--panel), #0f141a);
+    border:1px solid #232a33;
+    border-radius:16px; padding:18px 18px 12px;
+    box-shadow: var(--shadow);
+  }
+  h1{
+    margin:0 0 8px; font-size: clamp(18px, 2vw, 20px); font-weight:700; letter-spacing:.3px
+  }
+  .subtitle{color:var(--muted); font-size:13px; margin-bottom:12px}
+  .score{
+    display:flex; gap:10px; align-items:center; margin:10px 0 14px;
+  }
+  .chip{
+    display:inline-flex; align-items:center; gap:8px; padding:8px 12px;
+    background:#0d1220; border:1px solid #1f2430; border-radius:12px; font-weight:600
+  }
+  .disc-mini{width:18px;height:18px;border-radius:50%; box-shadow: inset 0 2px 4px rgba(0,0,0,.6)}
+  .disc-mini.black{background: #1d2129; background-image: radial-gradient(60% 60% at 30% 30%, #3a404c 0%, #141820 60%, #0a0c10 100%)}
+  .disc-mini.white{background: #edf1f6; background-image: radial-gradient(60% 60% at 30% 30%, #ffffff 0%, #e5eaf1 60%, #cfd6df 100%)}
+  .turn{
+    margin-top:2px; font-size:14px; color:var(--muted)
+  }
+  .actions{display:flex; gap:10px; flex-wrap:wrap; margin:12px 0}
+  button{
+    appearance:none; border:1px solid #273142; background:#111827; color:var(--text);
+    padding:10px 14px; border-radius:12px; font-weight:600; cursor:pointer; transition:.15s transform, .15s background, .15s border;
+  }
+  button:hover{transform:translateY(-1px); background:#0f172a; border-color:#334155}
+  button:active{transform:translateY(0)}
+  button.primary{background: linear-gradient(180deg, #134e4a, #0f3f39); border-color:#1c6b5f}
+  button.primary:hover{background: linear-gradient(180deg, #0d5f55, #0b4a43)}
+  button.ghost{background:transparent}
+  .log{
+    height: 280px; overflow:auto; border:1px dashed #263042; border-radius:12px; padding:10px;
+    background:#0d1219; font-size:13px; line-height:1.4
+  }
+  .log p{margin:6px 0}
+  .board-wrap{
+    display:flex; align-items:center; justify-content:center;
+  }
+  .board{
+    width:min(85vmin, 640px);
+    aspect-ratio:1/1;
+    display:grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+    background:linear-gradient(180deg, var(--board), var(--board-alt));
+    border-radius:16px; padding:8px; gap:6px; box-shadow: var(--shadow);
+    border:1px solid #255649;
+    position:relative;
+  }
+  .cell{
+    position:relative; border-radius:10px; background:rgba(0,0,0,.18);
+    border:1px solid rgba(255,255,255,.06);
+    overflow:hidden; cursor:pointer;
+    outline:none;
+  }
+  .cell::after{ /* grid lines */
+    content:""; position:absolute; inset:-1px; pointer-events:none;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.25);
+    border-radius:10px;
+  }
+  .cell:hover{box-shadow: inset 0 0 0 2px rgba(255,255,255,.08)}
+  .cell[aria-disabled="true"]{cursor:not-allowed; opacity:.75}
+  .disc{
+    position:absolute; inset:10%; border-radius:50%;
+    transform-style:preserve-3d; transition: transform .28s ease, box-shadow .28s ease, inset .2s ease;
+    box-shadow: 0 4px 10px rgba(0,0,0,.4), inset 0 2px 8px rgba(0,0,0,.35);
+  }
+  .disc.black{
+    background: #1d2129;
+    background-image: radial-gradient(60% 60% at 30% 30%, #3a404c 0%, #141820 60%, #0a0c10 100%);
+  }
+  .disc.white{
+    background: #edf1f6;
+    background-image: radial-gradient(60% 60% at 30% 30%, #ffffff 0%, #e5eaf1 60%, #cfd6df 100%);
+  }
+  .disc.flip{ transform: rotateY(180deg) }
+  .hint{
+    position:absolute; inset:35%; border-radius:50%;
+    border:2px dashed rgba(255,255,255,.35);
+    display:grid; place-items:center; font-size:12px; color:#e6edf3cc;
+    background:radial-gradient(60% 60% at 50% 50%, rgba(255,255,255,.08) 0%, rgba(255,255,255,0) 70%);
+    pointer-events:none;
+  }
+  .no-moves{
+    color:#f59e0b; font-size:14px; margin-top:8px
+  }
+  .footer{margin-top:10px; font-size:12px; color:var(--muted)}
+  kbd{font: inherit; background:#0e1726; border:1px solid #253046; padding:2px 6px; border-radius:6px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="panel">
+      <h1>Reversi (Two Players)</h1>
+      <div class="subtitle">Local hot-seat. Black goes first. Click a square with a dotted ring.</div>
+
+      <div class="score" id="score">
+        <span class="chip"><span class="disc-mini black"></span> Black: <span id="blackCount">2</span></span>
+        <span class="chip"><span class="disc-mini white"></span> White: <span id="whiteCount">2</span></span>
+      </div>
+      <div class="turn" id="turnText">Turn: Black (●)</div>
+      <div class="no-moves" id="passText" hidden>No legal moves. Turn passes.</div>
+
+      <div class="actions">
+        <button class="primary" id="restartBtn" title="Start a fresh game">Restart</button>
+        <button id="undoBtn" title="Undo the last full turn (both passes count as a turn)">Undo</button>
+        <button class="ghost" id="toggleHintsBtn" title="Show/Hide dotted hints"><span id="hintLabel">Hide</span> hints</button>
+      </div>
+
+      <div class="log" id="log" aria-live="polite"></div>
+      <div class="footer">
+        Tip: Use arrow keys to move focus and <kbd>Enter</kbd> to place. <br/>
+        Rules: You must capture at least one opponent disc in a straight line.
+      </div>
+    </div>
+
+    <div class="board-wrap">
+      <div class="board" id="board" role="grid" aria-label="Reversi board (8 by 8)"></div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  // --- Game constants and helpers ---
+  const SIZE = 8;
+  const EMPTY = 0, BLACK = 1, WHITE = -1;
+  const DIRECTIONS = [
+    [-1, -1], [-1, 0], [-1, 1],
+    [ 0, -1],          [ 0, 1],
+    [ 1, -1], [ 1, 0], [ 1, 1],
+  ];
+  const boardEl = document.getElementById('board');
+  const blackCountEl = document.getElementById('blackCount');
+  const whiteCountEl = document.getElementById('whiteCount');
+  const turnTextEl = document.getElementById('turnText');
+  const passTextEl = document.getElementById('passText');
+  const logEl = document.getElementById('log');
+  const restartBtn = document.getElementById('restartBtn');
+  const undoBtn = document.getElementById('undoBtn');
+  const toggleHintsBtn = document.getElementById('toggleHintsBtn');
+  const hintLabel = document.getElementById('hintLabel');
+
+  let state = null;
+  let showHints = true;
+  let focusIndex = 0; // for keyboard nav
+
+  function emptyBoard(){
+    return Array.from({length: SIZE}, () => Array(SIZE).fill(EMPTY));
+  }
+  function startBoard(){
+    const b = emptyBoard();
+    const mid = SIZE/2;
+    b[mid-1][mid-1] = WHITE;
+    b[mid][mid] = WHITE;
+    b[mid-1][mid] = BLACK;
+    b[mid][mid-1] = BLACK;
+    return b;
+  }
+  function cloneBoard(b){ return b.map(row => row.slice()); }
+  function inBounds(r,c){ return r>=0 && r<SIZE && c>=0 && c<SIZE; }
+
+  function countPieces(b){
+    let black=0, white=0;
+    for(let r=0;r<SIZE;r++){
+      for(let c=0;c<SIZE;c++){
+        if(b[r][c]===BLACK) black++;
+        else if(b[r][c]===WHITE) white++;
+      }
+    }
+    return {black, white};
+  }
+
+  function getLegalMoves(b, player){
+    const legal = new Map(); // key "r,c" -> array of discs to flip
+    for(let r=0;r<SIZE;r++){
+      for(let c=0;c<SIZE;c++){
+        if(b[r][c]!==EMPTY) continue;
+        const flipsAll = [];
+        for(const [dr,dc] of DIRECTIONS){
+          let rr=r+dr, cc=c+dc, seen=0, path=[];
+          while(inBounds(rr,cc) && b[rr][cc]===-player){
+            path.push([rr,cc]);
+            seen++; rr+=dr; cc+=dc;
+          }
+          if(seen>0 && inBounds(rr,cc) && b[rr][cc]===player){
+            flipsAll.push(...path);
+          }
+        }
+        if(flipsAll.length>0){
+          legal.set(`${r},${c}`, flipsAll);
+        }
+      }
+    }
+    return legal;
+  }
+
+  function applyMove(b, player, r, c, flips){
+    const nb = cloneBoard(b);
+    nb[r][c]=player;
+    for(const [fr,fc] of flips){
+      nb[fr][fc]=player;
+    }
+    return nb;
+  }
+
+  function other(p){ return -p; }
+
+  function log(msg){
+    const p = document.createElement('p');
+    p.textContent = msg;
+    logEl.appendChild(p);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  // --- Rendering ---
+  function render(){
+    boardEl.innerHTML = '';
+    boardEl.style.setProperty('--size', SIZE);
+    const {black, white} = countPieces(state.board);
+    blackCountEl.textContent = black;
+    whiteCountEl.textContent = white;
+
+    passTextEl.hidden = !state.justPassed;
+
+    const turnText = state.current===BLACK ? 'Black (●)' : 'White (○)';
+    turnTextEl.textContent = `Turn: ${turnText}`;
+
+    const legal = state.legalMoves;
+
+    // Create 64 cells
+    for(let r=0;r<SIZE;r++){
+      for(let c=0;c<SIZE;c++){
+        const idx = r*SIZE+c;
+        const cell = document.createElement('button');
+        cell.className = 'cell';
+        cell.setAttribute('role','gridcell');
+        cell.setAttribute('data-r', r);
+        cell.setAttribute('data-c', c);
+        cell.setAttribute('aria-label', `Row ${r+1}, Column ${c+1}`);
+        cell.tabIndex = (idx===focusIndex)? 0 : -1;
+
+        const val = state.board[r][c];
+        if(val!==EMPTY){
+          const disc = document.createElement('div');
+          disc.className = 'disc ' + (val===BLACK ? 'black' : 'white');
+          if(state.flipAnim.has(`${r},${c}`)) disc.classList.add('flip');
+          cell.appendChild(disc);
+        }else if(showHints && legal.has(`${r},${c}`)){
+          const hint = document.createElement('div');
+          hint.className = 'hint';
+          hint.textContent = legal.get(`${r},${c}`).length;
+          cell.appendChild(hint);
+        }
+
+        // Click handler
+        cell.addEventListener('click', () => onCellClick(r,c));
+        cell.addEventListener('keydown', onCellKeydown);
+
+        // Disable cell if move not legal and empty
+        if(val===EMPTY && !legal.has(`${r},${c}`)){
+          cell.setAttribute('aria-disabled','true');
+        }
+
+        boardEl.appendChild(cell);
+      }
+    }
+  }
+
+  function onCellKeydown(e){
+    const key = e.key;
+    if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown','Enter',' '].includes(key)) return;
+    e.preventDefault();
+    const row = Math.floor(focusIndex / SIZE);
+    const col = focusIndex % SIZE;
+    switch(key){
+      case 'ArrowUp': focusIndex = ((row-1+SIZE)%SIZE)*SIZE + col; break;
+      case 'ArrowDown': focusIndex = ((row+1)%SIZE)*SIZE + col; break;
+      case 'ArrowLeft': focusIndex = row*SIZE + ((col-1+SIZE)%SIZE); break;
+      case 'ArrowRight': focusIndex = row*SIZE + ((col+1)%SIZE); break;
+      case 'Home': focusIndex = row*SIZE + 0; break;
+      case 'End': focusIndex = row*SIZE + (SIZE-1); break;
+      case 'PageUp': focusIndex = 0; break;
+      case 'PageDown': focusIndex = SIZE*SIZE - 1; break;
+      case 'Enter':
+      case ' ':
+        const r = Math.floor(focusIndex / SIZE);
+        const c = focusIndex % SIZE;
+        onCellClick(r,c);
+        return;
+    }
+    render();
+    // move focus
+    const cells = [...boardEl.querySelectorAll('.cell')];
+    cells[focusIndex]?.focus();
+  }
+
+  // --- Game flow ---
+  function setState(newState){
+    state = newState;
+    render();
+  }
+
+  function onCellClick(r,c){
+    const key = `${r},${c}`;
+    if(!state.legalMoves.has(key)) return;
+
+    // push to history (for undo): store a deep copy of board and current
+    state.history.push({
+      board: cloneBoard(state.board),
+      current: state.current,
+      justPassed: state.justPassed,
+    });
+
+    const flips = state.legalMoves.get(key);
+    const nextBoard = applyMove(state.board, state.current, r, c, flips);
+
+    // mark flip animation tiles
+    const flipAnim = new Set(flips.map(([fr,fc]) => `${fr},${fc}`));
+
+    // After move, switch player
+    let nextPlayer = other(state.current);
+    let legalNext = getLegalMoves(nextBoard, nextPlayer);
+    let justPassed = false;
+
+    if(legalNext.size===0){
+      // pass back
+      justPassed = true;
+      nextPlayer = other(nextPlayer);
+      legalNext = getLegalMoves(nextBoard, nextPlayer);
+      log(`${turnName(other(nextPlayer))} had no legal moves and passed.`);
+    }
+
+    const end = (legalNext.size===0); // if both had no moves, game over
+
+    const newState = {
+      ...state,
+      board: nextBoard,
+      current: nextPlayer,
+      legalMoves: legalNext,
+      justPassed,
+      gameOver: end,
+      flipAnim,
+    };
+    setState(newState);
+
+    // announce move
+    log(`${turnName(state.current)} placed at ${String.fromCharCode(65+c)}${r+1}, flipping ${flips.length}.`);
+
+    // game over check
+    if(end){
+      const {black, white} = countPieces(nextBoard);
+      let msg = `Game over. Black ${black} – White ${white}. `;
+      if(black>white) msg += 'Black wins!';
+      else if(white>black) msg += 'White wins!';
+      else msg += 'It’s a tie!';
+      log(msg);
+      turnTextEl.textContent = msg;
+    }
+  }
+
+  function turnName(player){ return player===BLACK ? 'Black' : 'White'; }
+
+  function restart(){
+    setState(initialState());
+    logEl.innerHTML='';
+    log('New game. Black starts.');
+  }
+
+  function initialState(){
+    const b = startBoard();
+    const current = BLACK;
+    const legal = getLegalMoves(b, current);
+    return {
+      board: b,
+      current,
+      legalMoves: legal,
+      justPassed: false,
+      gameOver: false,
+      history: [], // stack of previous states for Undo
+      flipAnim: new Set(),
+    };
+  }
+
+  function undo(){
+    if(state.history.length===0) return;
+    const prev = state.history.pop();
+    const legal = getLegalMoves(prev.board, prev.current);
+    setState({
+      ...state,
+      board: prev.board,
+      current: prev.current,
+      legalMoves: legal,
+      justPassed: prev.justPassed,
+      gameOver: false,
+      flipAnim: new Set(),
+    });
+    log('Undid last action.');
+  }
+
+  // --- Controls ---
+  restartBtn.addEventListener('click', restart);
+  undoBtn.addEventListener('click', undo);
+  toggleHintsBtn.addEventListener('click', ()=>{
+    showHints = !showHints;
+    hintLabel.textContent = showHints ? 'Hide' : 'Show';
+    render();
+  });
+
+  // Kick off
+  setState(initialState());
+  log('Welcome! Place a disc to capture in any straight line. Good luck & no table-flipping. 🫖');
+
+})();
+</script>
+</body>
+</html>
